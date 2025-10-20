@@ -10,6 +10,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 import java.time.OffsetDateTime;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 
 @Service
@@ -19,13 +21,20 @@ public class AssignmentService {
     private final ParticipantRepository participantRepository;
     private final AssignmentRepository assignmentRepository;
     private final JavaMailSender mailSender;
+    private final MailSenderService mailSenderService;
 
-    public AssignmentService(AssignmentBatchRepository batchRepository, IntentionRepository intentionRepository, ParticipantRepository participantRepository, AssignmentRepository assignmentRepository, JavaMailSender mailSender) {
+    public AssignmentService(AssignmentBatchRepository batchRepository,
+                             IntentionRepository intentionRepository,
+                             ParticipantRepository participantRepository,
+                             AssignmentRepository assignmentRepository,
+                             JavaMailSender mailSender,
+                             MailSenderService mailSenderService) {
         this.batchRepository = batchRepository;
         this.intentionRepository = intentionRepository;
         this.participantRepository = participantRepository;
         this.assignmentRepository = assignmentRepository;
         this.mailSender = mailSender;
+        this.mailSenderService = mailSenderService;
     }
 
 
@@ -116,7 +125,7 @@ public class AssignmentService {
     }
 
     @Transactional
-    public void sendAssignments(UUID batchId) {
+    public void sendAssignments(UUID batchId, String emailContent) {
         AssignmentBatch batch = batchRepository.findById(batchId)
                 .orElseThrow(() -> new IllegalArgumentException("Nie znaleziono batcha o ID: " + batchId));
         if (batch.isSent()) {
@@ -130,53 +139,33 @@ public class AssignmentService {
 
         List<String> failures = new ArrayList<>();
 
-        for (Assignment assignment : assignments) {
-            Participant participant = assignment.getParticipant();
-            if (participant == null) {
-                failures.add("Brak uczestnika dla assignment id=" + assignment.getId());
-                continue;
-            }
-            String email = participant.getEmail();
-            if (email == null || email.isBlank()) {
-                failures.add("Brak adresu e-mail dla uczestnika id=" + participant.getId());
-                continue;
-            }
+        // uruchom wysyłkę asynchronicznie dla każdego assignment
+        List<CompletableFuture<Boolean>> futures = assignments.stream()
+                .map(assignment -> mailSenderService.sendAssignmentEmail(assignment, emailContent))
+                .collect(Collectors.toList());
 
-            String intentionDesc = Optional.ofNullable(assignment.getIntention())
-                    .map(i -> {
-                        String c = i.getContent();
-                        if (c != null && !c.isBlank()) return c;
-                        return Optional.ofNullable(i.getSubject()).orElse("(brak treści)");
-                    })
-                    .orElse("(brak intencji)");
+        // czekaj na wszystkie wyniki
+        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
 
-            try {
-                SimpleMailMessage message = new SimpleMailMessage();
-                message.setTo(email);
-                message.setSubject("Nowa intencja modlitewna");
-                message.setText("Otrzymałeś nową intencję modlitewną:\n\n" + intentionDesc + "\n\nPozdrawiam.");
-                mailSender.send(message);
-
-                // oznacz assignment i participant
+        // sprawdź rezultaty
+        for (int i = 0; i < assignments.size(); i++) {
+            boolean ok = futures.get(i).join();
+            Assignment assignment = assignments.get(i);
+            if (!ok) {
+                Participant participant = assignment.getParticipant();
+                String email = participant != null ? participant.getEmail() : "brak";
+                failures.add("Błąd wysyłki do " + email + " (assignment id=" + assignment.getId() + ")");
+            } else {
                 assignment.setAssignedBy("auto");
                 assignmentRepository.save(assignment);
-
-                participant.setLastAssignedAt(OffsetDateTime.now());
-                participantRepository.save(participant);
-
-                System.out.println("Wysłano e-mail do: " + email + " (assignment id=" + assignment.getId() + ")");
-            } catch (MailException ex) {
-                failures.add("Błąd wysyłki do " + email + ": " + ex.getMessage());
             }
         }
 
         if (!failures.isEmpty()) {
-            // loguj i rzuć wyjątek — nie oznaczaj batcha jako wysłanego
             failures.forEach(System.err::println);
             throw new RuntimeException("Nie udało się wysłać wszystkich wiadomości. Szczegóły w logu.");
         }
 
-        // wszystkie wiadomości wysłane — oznacz batch jako wysłany
         batch.setSent(true);
         batchRepository.save(batch);
     }

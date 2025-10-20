@@ -1,5 +1,6 @@
 package com.most.modlitwa_wstawiennicza.intencje.service;
 
+import jakarta.annotation.PostConstruct;
 import jakarta.mail.*;
 import jakarta.mail.internet.MimeMessage;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,11 +22,22 @@ public class IntentionService {
 
     private final IntentionRepository intentionRepository;
 
-    @Value("${gmail.username}")
+    // preferuje zmienną środowiskową GMAIL_USERNAME, w przeciwnym razie użyje właściwości gmail.username
+    @Value("#{systemEnvironment['GMAIL_USERNAME']}")
     private String gmailUsername;
 
-    @Value("${gmail.password}")
+    @Value("#{systemEnvironment['GMAIL_PASSWORD']}")
     private String gmailPassword;
+
+    @PostConstruct
+    private void validateEnv() {
+        if (gmailUsername == null || gmailUsername.isBlank()) {
+            throw new IllegalStateException("Brakuje zmiennej środowiskowej GMAIL_USERNAME");
+        }
+        if (gmailPassword == null || gmailPassword.isBlank()) {
+            throw new IllegalStateException("Brakuje zmiennej środowiskowej GMAIL_PASSWORD");
+        }
+    }
 
     public IntentionService(IntentionRepository intentionRepository) {
         this.intentionRepository = intentionRepository;

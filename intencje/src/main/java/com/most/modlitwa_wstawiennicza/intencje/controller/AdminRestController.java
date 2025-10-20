@@ -72,9 +72,9 @@ public class AdminRestController {
 
     // wyślij batch (e-maile)
     @PostMapping("/batches/{id}/send")
-    public ResponseEntity<?> sendBatch(@PathVariable("id") UUID id) {
+    public ResponseEntity<?> sendBatch(@PathVariable("id") UUID id, @RequestBody(required = false) String emailContent) {
         try {
-            assignmentService.sendAssignments(id);
+            assignmentService.sendAssignments(id, emailContent);
             return ResponseEntity.ok().build();
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
@@ -114,7 +114,5 @@ public class AdminRestController {
         List<OffsetDateTime> dates = assignmentService.getAllDatesOfSentBatches();
         return ResponseEntity.ok(dates);
     }
-
-    // 
 
 }
