@@ -5,9 +5,11 @@ import java.util.UUID;
 
 import com.most.modlitwa_wstawiennicza.intencje.model.Participant;
 import com.most.modlitwa_wstawiennicza.intencje.repository.ParticipantRepository;
+import org.springframework.stereotype.Service;
 
 import jakarta.transaction.Transactional;
 
+@Service
 public class ParticipantService {
     private final ParticipantRepository participantRepository;
     public ParticipantService(ParticipantRepository participantRepository) {

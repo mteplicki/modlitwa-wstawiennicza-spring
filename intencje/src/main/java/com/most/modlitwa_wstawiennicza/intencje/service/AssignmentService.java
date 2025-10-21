@@ -4,15 +4,11 @@ import com.most.modlitwa_wstawiennicza.intencje.repository.*;
 import com.most.modlitwa_wstawiennicza.intencje.model.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import java.time.OffsetDateTime;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
-
 
 @Service
 public class AssignmentService {
@@ -20,20 +16,17 @@ public class AssignmentService {
     private final IntentionRepository intentionRepository;
     private final ParticipantRepository participantRepository;
     private final AssignmentRepository assignmentRepository;
-    private final JavaMailSender mailSender;
     private final MailSenderService mailSenderService;
 
     public AssignmentService(AssignmentBatchRepository batchRepository,
                              IntentionRepository intentionRepository,
                              ParticipantRepository participantRepository,
                              AssignmentRepository assignmentRepository,
-                             JavaMailSender mailSender,
                              MailSenderService mailSenderService) {
         this.batchRepository = batchRepository;
         this.intentionRepository = intentionRepository;
         this.participantRepository = participantRepository;
         this.assignmentRepository = assignmentRepository;
-        this.mailSender = mailSender;
         this.mailSenderService = mailSenderService;
     }
 
